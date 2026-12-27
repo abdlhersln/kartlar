@@ -2,7 +2,7 @@
 const $=s=>document.querySelector(s), app=$('#app');
 const KIND={all:'Hepsi',noun:'İsim',verb:'Fiil',adj:'Sıfat',other:'Kalıp',sentence:'Cümle'};
 const G=['Yeni','Bilmediklerim','Bildiklerim'];
-const DEF={dir:'de',size:20,hideArt:true,frontPic:false,kind:'all'};
+const DEF={dir:'de',size:20,quiz:false,pic:true,kind:'all'};
 let db,cards=[],byId=new Map(),prog={},cfg={...DEF},S=null,urls=[],tab='home';
 
 /* ---------- storage ---------- */
@@ -83,26 +83,29 @@ function word(c,hide){
   if(c.kind==='noun'&&c.art&&!hide)h.append(el('span','',c.art),' ');
   h.append(hide?bare(c.de):c.de);return h;
 }
+const look=c=>c.kind==='noun'?c.art:c.kind==='verb'||c.kind==='sentence'?c.kind:'plain';
+const glyphs=t=>typeof Intl!=='undefined'&&Intl.Segmenter?[...new Intl.Segmenter().segment(t)].filter(x=>x.segment.trim()).length:[...t].length;
 function picture(c,box){
-  if(!c.img){if(c.emoji&&[...c.emoji].length<14)box.append(el('div','emo',c.emoji));return}
-  const i=el('img','pic');i.alt='';i.draggable=false;box.append(i);
-  get('img',c.img).then(b=>{if(!b)return i.remove();const u=URL.createObjectURL(new Blob([b],{type:'image/webp'}));urls.push(u);i.src=u});
+  const p=el('div','pic');box.append(p);
+  if(!c.img){const t=c.emoji||(c.kind==='sentence'?'💬':''),n=glyphs(t);if(!t)return p.remove();p.classList.add('emo');p.textContent=t;p.style.setProperty('--n',Math.max(2.4,n*1.32));return}
+  const back=el('img','blur'),i=el('img');back.alt=i.alt='';i.draggable=back.draggable=false;p.append(back,i);
+  get('img',c.img).then(b=>{if(!b)return p.remove();const u=URL.createObjectURL(new Blob([b],{type:'image/webp'}));urls.push(u);back.src=i.src=u});
 }
 function face(c,back){
   while(urls.length>4)URL.revokeObjectURL(urls.shift());
-  const f=el('div','face');f.style.setProperty('--c',!back&&c.kind==='noun'&&cfg.hideArt?'var(--line)':color(c));
-  const de=cfg.dir==='de';
-  if(back||cfg.frontPic)picture(c,f);
+  const de=cfg.dir==='de',hide=!back&&c.kind==='noun'&&(cfg.quiz||!de);
+  const f=el('div','face k-'+(hide?'plain':look(c)));
+  if(back||cfg.pic)picture(c,f);
   if(!back){
-    if(de){f.append(word(c,cfg.hideArt));if(c.kind==='noun'&&cfg.hideArt)f.append(el('p','hint','der, die, das?'))}
+    if(de){f.append(word(c,hide));if(hide)f.append(el('p','hint','der, die, das?'))}
     else{f.append(el('p','tr',c.tr));if(c.en)f.append(el('p','en',c.en))}
     f.append(el('p','hint','Cevap için karta dokun'));return f;
   }
   f.append(word(c));
-  if(c.pl)f.append(el('p','forms','Plural: '+c.pl));
-  if(c.praet||c.perf)f.append(el('p','forms',[c.praet,c.perf].filter(Boolean).join(' · ')));
+  if(c.kind==='sentence'){f.append(el('p','satz',c.tr),el('p','hint','Satz · cümle'));return f}
+  const sub=c.pl?'Plural: '+c.pl:[c.praet,c.perf].filter(Boolean).join(' · ');if(sub)f.append(el('p','forms',sub));
   f.append(el('p','tr',c.tr));if(c.en)f.append(el('p','en',c.en));
-  if(c.ex){const x=el('p','ex',c.ex);x.lang='de';f.append(x)}
+  if(c.ex){const x=el('p','ex','„'+c.ex+'“');x.lang='de';f.append(x)}
   return f;
 }
 const say=c=>{const b=btn('say','🔊',()=>speak((c.kind==='noun'?c.art+' ':'')+c.de+(c.ex?'. '+c.ex:'')));b.setAttribute('aria-label','Almancasını dinle');return b};
@@ -127,10 +130,10 @@ function study(){
   f.onkeydown=e=>{if(e.target===f&&(e.key===' '||e.key==='Enter')){e.preventDefault();flip()}};
   let x0,y0,dx=0,drag=false;
   f.onpointerdown=e=>{if(e.target.closest('button'))return;x0=e.clientX;y0=e.clientY;dx=0;drag=true};
-  f.onpointermove=e=>{if(!drag)return;dx=e.clientX-x0;if(Math.abs(dx)>8&&Math.abs(dx)>Math.abs(e.clientY-y0)){try{f.setPointerCapture(e.pointerId)}catch(_){}f.style.transform=`translateX(${dx}px) rotate(${dx/28}deg)`;f.style.background=dx>50?'var(--yesbg)':dx<-50?'var(--nobg)':''}};
+  f.onpointermove=e=>{if(!drag)return;dx=e.clientX-x0;if(Math.abs(dx)>8&&Math.abs(dx)>Math.abs(e.clientY-y0)){try{f.setPointerCapture(e.pointerId)}catch(_){}f.style.transform=`translateX(${dx}px) rotate(${dx/28}deg)`;f.dataset.s=dx>50?'y':dx<-50?'n':''}};
   f.onpointerup=e=>{if(!drag)return;drag=false;const dy=Math.abs(e.clientY-y0);
-    if(Math.abs(dx)>90&&Math.abs(dx)>dy)return answer(dx>0?2:1);f.style.transform='';f.style.background='';if(Math.abs(dx)<8&&dy<8)flip()};
-  f.onpointercancel=()=>{drag=false;f.style.transform='';f.style.background=''};
+    if(Math.abs(dx)>90&&Math.abs(dx)>dy)return answer(dx>0?2:1);f.style.transform='';f.dataset.s='';if(Math.abs(dx)<8&&dy<8)flip()};
+  f.onpointercancel=()=>{drag=false;f.style.transform='';f.dataset.s=''};
   const a=el('div','ans');a.append(btn('no','Bilmiyorum',()=>answer(1)),btn('yes','Biliyorum',()=>answer(2)));
   app.replaceChildren(top,st,a);
 }
@@ -202,7 +205,7 @@ function settings(){
   app.replaceChildren(el('h1','','Ayarlar'),
     opt('Kartın ön yüzü',sel('dir',[['de','Almanca'],['tr','Türkçe']])),
     opt('Bir turda kaç kart',sel('size',[[10,'10'],[20,'20'],[50,'50'],[0,'Hepsi']],true)),
-    opt('Artikeli ön yüzde gizle',chk('hideArt')),opt('Resmi ön yüzde de göster',chk('frontPic')),
+    opt('Resmi ön yüzde göster',chk('pic')),opt('Artikeli ön yüzde gizle',chk('quiz')),
     el('h2','','Yedek'),el('p','mut small','Gruplar sadece bu telefonda durur. Ara sıra yedek al.'),
     btn('sec','Yedek al',backup),btn('sec','Yedek veya yeni kart dosyası yükle',pick),reset);
 }
